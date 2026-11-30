@@ -1,5 +1,7 @@
 # sadkmod — modding *Die Siedler - Aufbruch der Kulturen* from inside the game
 
+**Want to report a bug or request a feature? Join us in our [Discord Server](https://discord.gg/Gyn5tpeR83)!**
+
 A small C++23 library for code that runs inside `SADK.exe`, as a DLL the game loads, such as the shim
 (`shim/`, the mod loader built on it). It gives such code:
 
