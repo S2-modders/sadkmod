@@ -1,10 +1,5 @@
-# Builds the mod loader (shim/wsock32.dll) on GitHub's runners and, for a release, has it signed through the SignPath
-# Foundation (README.md, "Code signing policy").
-#   Every push and pull request: the build. The artifact "mod-loader" holds bin/wsock32.dll and the licenses.
-#   A manual run (Actions > build > Run workflow) or a tag v*: also the signing request, which an approver confirms in
-#   SignPath within an hour. The signed files are the artifact "mod-loader-signed".
-# Signing needs the repository variable SIGNPATH_ORGANIZATION_ID and the secret SIGNPATH_API_TOKEN; without them the
-# signing job is skipped.
+# Builds the mod loader (shim/wsock32.dll) on GitHub's runners for every push and pull request. The artifact
+# "mod-loader" holds bin/wsock32.dll and the licenses.
 name: build
 
 on:
@@ -16,14 +11,11 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
   build:
     runs-on: ubuntu-24.04
     container: debian:trixie   # the toolchain the project is developed with (mingw-w64, GCC 14)
-    outputs:
-      artifact-id: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - name: Toolchain
         run: |
@@ -40,31 +32,8 @@ jobs:
           cp shim/wsock32.dll dist/bin/
           cp LICENSE dist/LICENSE.txt
           cp third_party/minhook/LICENSE.txt dist/THIRD-PARTY-MinHook.txt
-      - id: upload
-        uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7
         with:
           name: mod-loader
           path: dist/
-          if-no-files-found: error
-
-  sign:
-    needs: build
-    if: vars.SIGNPATH_ORGANIZATION_ID != '' && (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/'))
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: signpath/github-action-submit-signing-request@v3
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: sadkmod
-          signing-policy-slug: release-signing
-          artifact-configuration-slug: mod-loader
-          github-artifact-id: ${{ needs.build.outputs.artifact-id }}
-          wait-for-completion: true
-          wait-for-completion-timeout-in-seconds: 3600
-          output-artifact-directory: signed
-      - uses: actions/upload-artifact@v7
-        with:
-          name: mod-loader-signed
-          path: signed/
           if-no-files-found: error
