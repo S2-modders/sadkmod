@@ -40,7 +40,7 @@ else:
             if z.open(dmp[0]).read(4) != b"MDMP":
                 failures.append("the dump is not a minidump")
             info = z.getinfo(dmp[0])
-            print(f"  {scenario}: dump {info.file_size >> 20} MB, packed {info.compress_size >> 20} MB")
+            print(f"  {scenario}: dump {info.file_size / 2**20:.1f} MB, packed {info.compress_size / 2**20:.1f} MB")
         if log:
             text = z.read(log[0]).decode("latin-1")
             expected = {

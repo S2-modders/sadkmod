@@ -1012,9 +1012,42 @@ std::string describe(const Event &e, bool fatal, std::string &verdict)
     return out;
 }
 
-bool write_dump(const char *path, HANDLE process, DWORD pid, DWORD thread_id, EXCEPTION_POINTERS *pointers,
-                bool client_pointers, const std::string &comment, std::string &note)
+// The small dump keeps the global variables (data sections) only of the modules from the game folder: SADK.exe,
+// tincat3.dll and the game's other DLLs, the shim, the mods. Those of Windows and the drivers are left out (a graphics
+// driver's alone can be tens of MB). The callback runs in the process that writes the dump (the helper, or the game);
+// `param` is the game folder as a wide string, with a backslash at its end.
+namespace {
+BOOL CALLBACK small_dump_filter(void *param, const PMINIDUMP_CALLBACK_INPUT in, PMINIDUMP_CALLBACK_OUTPUT out)
 {
+    switch (in->CallbackType) {
+    case ModuleCallback: {
+        const wchar_t *root = static_cast<const wchar_t *>(param);
+        const wchar_t *file = in->Module.FullPath;
+        if (!file || _wcsnicmp(file, root, wcslen(root)) != 0) out->ModuleWriteFlags &= ~ULONG(ModuleWriteDataSeg);
+        return TRUE;
+    }
+    case IncludeModuleCallback:
+    case IncludeThreadCallback:
+    case ThreadCallback:
+        return TRUE;
+    case CancelCallback:   // no more cancel callbacks
+        out->CheckCancel = FALSE;
+        out->Cancel = FALSE;
+        return TRUE;
+    default:               // MemoryCallback and others: no memory beyond what the flags take
+        return FALSE;
+    }
+}
+
+}  // namespace
+
+bool write_dump(const char *path, HANDLE process, DWORD pid, DWORD thread_id, EXCEPTION_POINTERS *pointers,
+                bool client_pointers, DumpKind kind, const std::string &comment, std::string &note)
+{
+    if (kind == DumpKind::none) {
+        note = "none (wsock32_shim.ini: Dump = none)";
+        return true;
+    }
     DbgHelp &d = dbghelp();
     if (!d.MiniDumpWriteDump) {
         note = "no dbghelp.dll: no dump";
@@ -1028,15 +1061,26 @@ bool write_dump(const char *path, HANDLE process, DWORD pid, DWORD thread_id, EX
     MINIDUMP_EXCEPTION_INFORMATION mei{thread_id, pointers, client_pointers};
     MINIDUMP_USER_STREAM us{CommentStreamA, static_cast<ULONG>(comment.size() + 1), const_cast<char *>(comment.c_str())};
     MINIDUMP_USER_STREAM_INFORMATION usi{1, &us};
-    // full memory, its layout, handles, thread times, unloaded modules; skip unreadable memory (0x20000)
-    const DWORD kinds[] = {0x2 | 0x800 | 0x4 | 0x1000 | 0x20 | 0x20000, 0x2 | 0x800 | 0x4 | 0x20, 0x2, 0x0};
-    for (DWORD k : kinds) {
+    wchar_t root[MAX_PATH + 1] = L"";
+    int n = MultiByteToWideChar(CP_ACP, 0, sadk::game_root(), -1, root, MAX_PATH);
+    if (n > 1) std::wcscat(root, L"\\");
+    MINIDUMP_CALLBACK_INFORMATION filter{small_dump_filter, root};
+    // Each kind with what to try when DbgHelp refuses it (an older Windows lacks some flags). The small kinds: the
+    // threads' stacks, the memory their values point to (0x40), the modules' data sections, filtered above (0x1),
+    // the threads' PEB and TEB (0x100); every kind: memory layout (0x800), handles (0x4), thread times (0x1000),
+    // unloaded modules (0x20), unreadable memory skipped (0x20000). Full: all memory (0x2).
+    static const DWORD small[] = {0x1 | 0x40 | 0x100 | 0x800 | 0x4 | 0x1000 | 0x20 | 0x20000, 0x1 | 0x40 | 0x800 | 0x4 | 0x20, 0x40, 0x0};
+    static const DWORD full[] = {0x2 | 0x800 | 0x4 | 0x1000 | 0x20 | 0x20000, 0x2 | 0x800 | 0x4 | 0x20, 0x2, 0x0};
+    const DWORD *kinds = kind == DumpKind::full ? full : small;
+    for (int i = 0; i < 4; i++) {
+        DWORD k = kinds[i];
         SetFilePointer(f, 0, nullptr, FILE_BEGIN);
         SetEndOfFile(f);
-        if (d.MiniDumpWriteDump(process, pid, f, static_cast<MINIDUMP_TYPE>(k), pointers ? &mei : nullptr, &usi, nullptr)) {
+        if (d.MiniDumpWriteDump(process, pid, f, static_cast<MINIDUMP_TYPE>(k), pointers ? &mei : nullptr, &usi,
+                                kind == DumpKind::small ? &filter : nullptr)) {
             LARGE_INTEGER size{};
             GetFileSizeEx(f, &size);
-            note = format("dump type 0x%lx, %lld MB", k, size.QuadPart >> 20);
+            note = format("%s, dump type 0x%lx, %.1f MB", dump_kind_name(kind), k, size.QuadPart / 1048576.0);
             CloseHandle(f);
             return true;
         }

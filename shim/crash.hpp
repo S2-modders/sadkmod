@@ -13,11 +13,13 @@
 //                         game's function names, the mods and their changes to the game's code, the code changes
 //                         nobody recorded (SADK.exe and tincat3.dll in memory against their files), the last lines of
 //                         the game's log (every level) and of the shim's log, memory, system (proxy DLLs marked)
-//   crashdump_<time>.dmp  a full-memory minidump (every object of the game), the crash log as its comment stream
+//   crashdump_<time>.dmp  a minidump, the crash log as its comment stream: small by default (the threads' stacks,
+//                         the memory they point to, the globals of the game folder's modules), all of the game's
+//                         memory or none at all as wsock32_shim.ini says (shim.hpp, Settings)
 //   errors_<start>.txt    the errors the game survived this session (below), if any
 //   Logfile_0.txt, wsock32_shim.txt   the game's and the shim's logs as they were
 // The files are written loose first and packed into the ZIP afterwards (as crash_<time>.zip.tmp, renamed when
-// complete); if packing fails they stay loose. The newest 5 crashes are kept.
+// complete); if packing fails they stay loose. The newest 5 crashes are kept (wsock32_shim.ini: Keep).
 //
 // Errors the game survives. An exception raised in the game's, the shim's or a mod's code that something catches
 // (the game plays on) goes into errors_<start of the session>.txt in the same folder, with its cause and call stack:
@@ -85,11 +87,11 @@ struct Event {
 // The report text of a fatal crash (`fatal`) or of one survived error. `cause` gets the one-line verdict.
 std::string describe(const Event &e, bool fatal, std::string &cause);
 
-// The minidump of a process, this one or (from the helper) the crashed game: full memory, `comment` as its comment
-// stream; smaller dumps if that fails. `pointers`: the exception pointers, in that process's memory when
-// `client_pointers`.
+// The minidump of a process, this one or (from the helper) the crashed game, of the kind wsock32_shim.ini asks for
+// (`kind`), `comment` as its comment stream; fewer parts if DbgHelp refuses some. `pointers`: the exception pointers,
+// in that process's memory when `client_pointers`. DumpKind::none writes no file and returns true.
 bool write_dump(const char *path, HANDLE process, DWORD pid, DWORD thread_id, EXCEPTION_POINTERS *pointers,
-                bool client_pointers, const std::string &comment, std::string &note);
+                bool client_pointers, DumpKind kind, const std::string &comment, std::string &note);
 
 // Loads the system's dbghelp.dll (and version.dll) and initialises it. At start-up: a crash must not load DLLs (the
 // crashed thread may hold the loader lock).

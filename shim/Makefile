@@ -11,7 +11,7 @@ MINIZ = $(SADKMOD)/third_party/miniz
 MINIZ_FLAGS = -DMINIZ_NO_ZLIB_COMPATIBLE_NAMES
 CXXFLAGS = $(SADKMOD_CXXFLAGS) -I. -I$(SADKMOD)/include -I$(SADKMOD)/build/include -I$(MINIZ) $(MINIZ_FLAGS)
 LIBS = $(SADKMOD)/build/libsadkmod.a -lkernel32 -ladvapi32 -lshell32 -luser32 -lpsapi
-CRASH_OBJ = build/crash.o build/crash_report.o build/symbols.o build/symbols_blob.o build/miniz.o
+CRASH_OBJ = build/crash.o build/crash_report.o build/settings.o build/symbols.o build/symbols_blob.o build/miniz.o
 OBJ = build/main.o $(CRASH_OBJ)
 
 LIB = $(SADKMOD)/build/libsadkmod.a

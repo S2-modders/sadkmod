@@ -526,9 +526,10 @@ void prune(const std::string &dir, const char *pattern, std::size_t keep)
 
 void prune_all(const std::string &dir)
 {
-    prune(dir, "crash_*.zip", 5);
-    prune(dir, "crashdump_*.dmp", 5);
-    prune(dir, "crashlog_*.txt", 5);
+    std::size_t keep = shim::settings().keep;
+    prune(dir, "crash_*.zip", keep);
+    prune(dir, "crashdump_*.dmp", keep);
+    prune(dir, "crashlog_*.txt", keep);
     prune(dir, "errors_*.txt", 10);
 }
 
@@ -764,7 +765,8 @@ void handle_fatal()
         if (!note.empty()) note += "; ";
         std::string dump_note;
         DWORD t0 = GetTickCount();
-        write_dump(dump_path.c_str(), GetCurrentProcess(), GetCurrentProcessId(), f.tid, &fatal_pointers, false, text, dump_note);
+        write_dump(dump_path.c_str(), GetCurrentProcess(), GetCurrentProcessId(), f.tid, &fatal_pointers, false,
+                   shim::settings().dump, text, dump_note);
         note += dump_note;
         write_file(log_path, format("\nDump: %s, written in %.1f s\n", note.c_str(), (GetTickCount() - t0) / 1000.0), true);
         log("crash report: %s - %s; dump: %s", cause.c_str(), exception_name(f.record.ExceptionCode), note.c_str());
@@ -932,7 +934,8 @@ void start(bool is_game)
     else
         std::snprintf(default_dir, sizeof default_dir, "%s\\dumps", sadk::game_root());
 
-    prepare();   // dbghelp: now, not during a crash
+    const Settings &settings = shim::settings();   // wsock32_shim.ini and dbghelp: now, not during a crash
+    prepare();
     sadk::log_tap(on_shim_log);
     wake = CreateEventA(nullptr, FALSE, FALSE, nullptr);
     done = CreateEventA(nullptr, TRUE, FALSE, nullptr);   // manual: every waiting thread wakes
@@ -954,8 +957,9 @@ void start(bool is_game)
         AmsgExit::install(on_amsg_exit, "crash report: C runtime errors");
     }
     prune_all(dump_dir());
-    log("crash report: ready (session %s, report folder %s%s, dbghelp %s)", stamp, game ? "the game's, now " : "",
-        dump_dir().c_str(), worker ? "and report thread" : "NO REPORT THREAD");
+    log("crash report: ready (session %s, report folder %s%s, dbghelp %s; %s dump, keeps %d reports: %s)", stamp,
+        game ? "the game's, now " : "", dump_dir().c_str(), worker ? "and report thread" : "NO REPORT THREAD",
+        dump_kind_name(settings.dump), settings.keep, settings.path.c_str());
 }
 
 void stop()
@@ -983,6 +987,7 @@ bool is_helper() { return std::strstr(GetCommandLineA(), HELPER) != nullptr; }
 void run_helper()
 {
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
+    shim::settings();   // read now: the dump below is of the kind it names
     std::vector<std::string> w;
     for (const char *c = GetCommandLineA(); *c;) {
         while (*c == ' ' || *c == '\t') c++;
@@ -1011,7 +1016,7 @@ void run_helper()
     std::string log_path = dir + "\\crashlog_" + t + ".txt", dump_path = dir + "\\crashdump_" + t + ".dmp", text, note;
     read_file(log_path, text);
     DWORD t0 = GetTickCount();
-    if (!write_dump(dump_path.c_str(), game_process, pid, tid, pointers, true, text, note)) {
+    if (!write_dump(dump_path.c_str(), game_process, pid, tid, pointers, true, shim::settings().dump, text, note)) {
         log("crash helper: no dump of process %lu (%s) - the game writes it itself", pid, note.c_str());
         ExitProcess(2);
     }

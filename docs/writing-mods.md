@@ -184,7 +184,7 @@ Install: copy `build/<name>` to `<game>\mods\<name>`. A new mod is a folder with
 ## When the game crashes
 
 The shim writes a crash report into the game's dump folder (`<My Documents>\SAdK\dumps` unless `-log_path` names
-another): `crash_<time>.zip` with the crash log, a full dump and the logs (`shim/README.md`, "Crash report"). Its
+another): `crash_<time>.zip` with the crash log, a dump and the logs (`shim/README.md`, "Crash report"). Its
 first lines name the cause: your mod when the crash is in its code (`mods\<name>\mod.dll+0x…`, also a helper DLL in
 its folder) or in bytes it patched; "probably" your mod when the game's code crashed right after your code called it
 directly. A hook of yours that only passed the call on (`Hook<F>::original`) is not blamed. Exceptions your code

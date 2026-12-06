@@ -8,6 +8,7 @@
 //   crash.cpp         the crash report: handlers, the errors the game survives, the report thread, the files
 //   crash_report.cpp  its analysis: call stack, cause, report text, minidump
 //   symbols.cpp       the game's function names (gen_symbols.py builds the table from ../sourcemap; symbols.S)
+//   settings.cpp      the shim's own settings: wsock32_shim.ini
 #pragma once
 #include <winsock2.h>
 #include <windows.h>
@@ -16,4 +17,27 @@
 
 #include "ordinals.h"
 
+#include <string>
+
 extern "C" void *real_ptrs[N_EXPORTS];   // the system wsock32.dll's exports, by index (gen.py)
+
+namespace shim {
+
+// The crash report's memory dump (README.md, "Settings").
+enum class DumpKind {
+    small,   // the threads' stacks, the memory they point to, the game folder's modules' globals, the memory layout
+    full,    // all of the process's memory
+    none,    // no dump
+};
+const char *dump_kind_name(DumpKind k);
+
+// The shim's own settings: wsock32_shim.ini next to the shim (and SADK.exe), written with the defaults when it is
+// missing. Read once, at the first call: call it at start-up (crash::start and the crash helper do), not in a crash.
+struct Settings {
+    std::string path;                     // the file
+    DumpKind dump = DumpKind::small;      // [CrashReport] Dump
+    int keep = 5;                         // [CrashReport] Keep: crash reports kept in the dump folder (at least 1)
+};
+const Settings &settings();
+
+}  // namespace shim

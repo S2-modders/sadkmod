@@ -18,6 +18,7 @@ directly. `WSOCK32.dll` is not a KnownDLL, so Windows loads a copy from the game
   then jumps to the real entry point with the stack as the loader left it, so no frame of the shim stays below the
   game's.
 - **Crash report:** the shim's own, always loaded with it (below).
+- **Settings:** `wsock32_shim.ini` next to the shim (below).
 - **Requires the DRM-free `SADK.exe`** (MD5 `d4832bc5103c14f5445471af29b8d778`), also when the file is marked large
   address aware (`sadk::build_md5`: that bit and the PE checksum are left out of the comparison). On any other build
   the shim stays a pure pass-through: no mods, no crash report. The start-up line in `wsock32_shim.txt` says whether
@@ -51,12 +52,33 @@ catches what it never sees:
 also before the game has set it): `crash_<time>.zip` with `crashlog_<time>.txt`, `crashdump_<time>.dmp`, the
 session's errors file if there is one, `Logfile_0.txt` and `wsock32_shim.txt`. The ZIP is written as
 `crash_<time>.zip.tmp` and renamed when complete; the loose files are deleted then, and stay if packing fails. The
-newest 5 crashes and 10 errors files are kept. The dump is a full-memory minidump (with memory info, handles, thread
-times, unloaded modules; smaller kinds if the system's DbgHelp refuses) carrying the crash log as its comment
-stream. The shim loads the system's `dbghelp.dll` by its path: the game's own copy in `bin` (6.5, 2005) cannot write
-all of it. Measured under Wine with the game in its start-up: 173 MB dump, 57 MB packed, 3 s for both. Players'
-reports on Windows: 357 to 431 MB dumps written in 3 to 5 s and packed in 15 s when the game closed, 1.8 GB written
-in 7 s and packed in 34 s in a late match.
+newest 5 crashes (`Keep`) and 10 errors files are kept. The dump is a minidump carrying the crash log as its
+comment stream, of the kind `Dump` in `wsock32_shim.ini` names; every kind has the memory layout, handles, thread
+times and unloaded modules, and DbgHelp gets fewer parts when it refuses some:
+- `small` (the default): the stacks of every thread, the memory their values point to (DbgHelp takes 1 KB around
+  each pointer it finds on a stack), the threads' PEB and TEB, and the global variables (writable sections) of the
+  modules from the game folder: `SADK.exe`, `tincat3.dll` and the game's other DLLs, the shim, the mods. A callback
+  (`small_dump_filter`) leaves out those of Windows and the drivers. Measured on Windows 11 (build 26300) with the
+  tests' program: 0.65 MB, 40 KB packed, against 52 MB and 18 MB for `full`; the program's and the mod's writable
+  sections are in it whole, none of the 27 system DLLs'. Under Wine the dump has the stacks only (Wine's DbgHelp
+  ignores the other flags): 18 KB. [TODO] its size in the real game on Windows.
+- `full`: all of the game's memory, every object. Players' reports on Windows: 357 to 431 MB dumps written in 3 to
+  5 s and packed in 15 s when the game closed, 1.8 GB written in 7 s and packed in 34 s in a late match; under Wine
+  with the game in its start-up 173 MB, 57 MB packed.
+- `none`: no dump; the crash log says `Dump: none`.
+
+The shim loads the system's `dbghelp.dll` by its path: the game's own copy in `bin` (6.5, 2005) cannot write all of
+a dump.
+
+**Settings.** `bin\wsock32_shim.ini` (`settings.cpp`), read once at start-up (by the crash helper too). The shim
+writes it with the defaults and a line on each setting when it is missing (logged in `wsock32_shim.txt`); a player
+who deletes it gets the defaults back. The start-up line of the crash report in `wsock32_shim.txt` shows what was
+read.
+
+| Section, key | Values | Default |
+|---|---|---|
+| `[CrashReport] Dump` | `small`, `full`, `none` (above); anything else is logged and read as `small` | `small` |
+| `[CrashReport] Keep` | how many crash reports the dump folder keeps (ZIPs, and loose files of reports that could not be packed); at least 1 | `5` |
 
 **The crash helper.** In the game the dump and the ZIP are written by a second `SADK.exe`, started with
 `-sadkmod-crash-helper <pid> <thread> <exception pointers> <event> "<folder>" <time> "<errors file>"`. The shim
@@ -127,8 +149,10 @@ its dump. A second thread that crashes meanwhile waits for the first report.
 **Tests.** `make test`: a test program plays the game, a DLL in `mods\crashmod\` a mod (`tests/crash_test.cpp`,
 `tests/crash_mod.cpp`): an error the mod survives twice (one record, "2 times"), a crash in the mod, in the program's
 own code, in the program's code called by the mod, in a thread of the mod, and the crash and the call again with the
-mod built without frame pointers (`crash_mod_old.dll`); each checked for its cause, the ZIP's content and the dump
-(`tests/crash_check.py`). `make test-game GAME=<install>`: the real `SADK.exe` under Wine and
+mod built without frame pointers (`crash_mod_old.dll`), and the native crash once with `Dump = full` and once with
+`Dump = none` in `wsock32_shim.ini`; each checked for its cause, the ZIP's content, the dump of the kind asked for
+(the small one under 32 MB) and the settings file the shim writes when it is missing (`tests/crash_check.py`).
+`make test-game GAME=<install>`: the real `SADK.exe` under Wine and
 xvfb, from a folder of links to the install (with a stand-in `PhysXLoader.dll`), crashed by `tests/game/crashtest`
 early in its start-up in seven ways (survived error, mod, native, called by the mod, thread, `abort`, pure virtual
 call; `tests/game_crash_check.py`) [PROVEN under Wine, 2026-11-12: all seven, causes and names as expected].

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Checks what one scenario of crash_test.cpp left in <root>/dumps (crash_test.sh)."""
+"""Checks what one scenario of crash_test.cpp left in <root>/dumps (crash_test.sh): crash_check.py <root> <scenario>
+<dump kind of bin/wsock32_shim.ini: small (the default the shim writes), full or none>."""
 import glob
 import os
 import sys
 import zipfile
 
-root, scenario = sys.argv[1], sys.argv[2]
+root, scenario, dump = sys.argv[1], sys.argv[2], sys.argv[3]
 dumps = os.path.join(root, "dumps")
 files = sorted(os.listdir(dumps)) if os.path.isdir(dumps) else []
 failures = []
@@ -24,6 +25,9 @@ zips = [f for f in files if f.startswith("crash_") and f.endswith(".zip")]
 errors = [f for f in files if f.startswith("errors_")]
 loose = [f for f in files if f.startswith(("crashlog_", "crashdump_"))]
 expect(not loose, f"loose report files left: {loose}")
+ini_path = os.path.join(root, "bin", "wsock32_shim.ini")
+ini = open(ini_path, encoding="latin-1").read() if os.path.exists(ini_path) else ""
+expect(f"Dump = {dump}" in ini, f"bin/wsock32_shim.ini lacks 'Dump = {dump}' (the shim writes it when missing): {ini!r}")
 
 if scenario == "clean":
     expect(not zips, f"a crash report after a clean run: {zips}")
@@ -42,12 +46,14 @@ else:
         names = z.namelist()
         log = [n for n in names if n.startswith("crashlog_")]
         dmp = [n for n in names if n.startswith("crashdump_")]
-        expect(len(log) == 1 and len(dmp) == 1, f"ZIP lacks the log or the dump: {names}")
+        expect(len(log) == 1 and len(dmp) == (0 if dump == "none" else 1), f"ZIP lacks the log or the dump: {names}")
         expect("wsock32_shim.txt" in names, f"ZIP lacks the shim log: {names}")
         if dmp:
             expect(z.read(dmp[0])[:4] == b"MDMP", "the dump is not a minidump")
             info = z.getinfo(dmp[0])
-            print(f"  {scenario}: dump {info.file_size >> 20} MB, packed {info.compress_size >> 20} MB")
+            print(f"  {scenario} ({dump}): dump {info.file_size / 2**20:.1f} MB, packed {info.compress_size / 2**20:.1f} MB")
+            if dump == "small":
+                expect(info.file_size < 32 << 20, f"the small dump has {info.file_size >> 20} MB")
         if log:
             text = z.read(log[0]).decode("latin-1")
             cause = {"mod": 'Cause:       mod "crashmod"', "native": "Cause:       the game itself",
@@ -55,7 +61,7 @@ else:
             has(text, cause, "crash log")
             has(text, "EXCEPTION_ACCESS_VIOLATION (0xC0000005): writing address 0x00000000", "crash log")
             has(text, "Call stack", "crash log")
-            has(text, "Dump: dump type", "crash log")
+            has(text, "Dump: none (wsock32_shim.ini: Dump = none)" if dump == "none" else f"Dump: {dump}, dump type", "crash log")
             if scenario == "thread":
                 has(text, "Windows' last-chance filter", "crash log")
             if scenario == "mod":
