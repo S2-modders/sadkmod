@@ -17,3 +17,13 @@ SADKMOD_PCH_FLAGS = -include $(SADKMOD_PCH) -Winvalid-pch
 # one. Parallel jobs: one per 3 GB available (MemAvailable), at most the core count.
 SADKMOD_LIMIT = ulimit -v 4000000;
 SADKMOD_JOBS := $(shell awk -v cores=$$(nproc) '/MemAvailable/ { j = int($$2 / 3000000); if (j < 1) j = 1; if (j > cores) j = cores; print j }' /proc/meminfo 2>/dev/null || echo 1)
+
+# The version resource of every binary built on sadkmod (gen/version_rc.py). SADK_PRODUCT is the product name: the
+# repository's name (a Makefile of another repository sets its own before including this file). SADK_VERSION is the
+# version: by default the date of the last commit of the repository make runs in (Y.M.D). A release build passes one
+# value for every binary it builds, since code signing requires that (README.md, "Code signing policy").
+SADK_PRODUCT ?= sadkmod
+ifeq ($(origin SADK_VERSION),undefined)
+SADK_VERSION := $(shell git log -1 --format=%cd --date=format:%Y.%-m.%-d 2>/dev/null)
+endif
+WINDRES = i686-w64-mingw32-windres

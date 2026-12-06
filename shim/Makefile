@@ -12,7 +12,7 @@ MINIZ_FLAGS = -DMINIZ_NO_ZLIB_COMPATIBLE_NAMES
 CXXFLAGS = $(SADKMOD_CXXFLAGS) -I. -I$(SADKMOD)/include -I$(SADKMOD)/build/include -I$(MINIZ) $(MINIZ_FLAGS)
 LIBS = $(SADKMOD)/build/libsadkmod.a -lkernel32 -ladvapi32 -lshell32 -luser32 -lpsapi
 CRASH_OBJ = build/crash.o build/crash_report.o build/settings.o build/symbols.o build/symbols_blob.o build/miniz.o
-OBJ = build/main.o $(CRASH_OBJ)
+OBJ = build/main.o $(CRASH_OBJ) build/version.o
 
 LIB = $(SADKMOD)/build/libsadkmod.a
 GENERATED = $(SADKMOD)/build/include/.generated
@@ -35,6 +35,14 @@ build/symbols.bin: gen_symbols.py $(wildcard $(SADKMOD)/sourcemap/*/sourcemap.js
 
 build/symbols_blob.o: symbols.S build/symbols.bin
 	$(CXX) -c -o $@ symbols.S
+
+# The version resource (publisher, product, version: Properties > Details), rewritten only when it changes.
+build/version.rc: FORCE
+	@python3 $(SADKMOD)/gen/version_rc.py $@ --product "$(SADK_PRODUCT)" --version "$(SADK_VERSION)" --file wsock32.dll \
+		--description "SAdK mod loader and crash report (proxy wsock32.dll for Die Siedler - Aufbruch der Kulturen)"
+
+build/version.o: build/version.rc
+	$(WINDRES) -O coff -o $@ $<
 
 build/miniz.o: $(MINIZ)/miniz.c $(MINIZ)/miniz.h
 	@mkdir -p build

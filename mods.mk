@@ -7,7 +7,9 @@
 #   make verify   checks every mod's patches against a DRM-free SADK.exe under Wine (SADK_EXE=<path>); needs
 #                 tests/verify_mods.cpp, which lists the mods' start functions
 # A mod is a folder with one or more .cpp files (and optionally files to ship next to mod.dll, e.g. .ini,
-# and a data/ folder that is copied as is). A folder without .cpp files is a data-only mod: its data/ folder and
+# and a data/ folder that is copied as is). Its mod.dll gets a version resource with the mod's folder name,
+# SADK_PRODUCT and SADK_VERSION (pch.mk: set SADK_PRODUCT to the repository's name before including this file).
+# A folder without .cpp files is a data-only mod: its data/ folder and
 # its flag files (.client / .server / .lobby) are copied. The folders tests/ and build/ are not mods.
 CXX = i686-w64-mingw32-g++
 include $(SADKMOD)/pch.mk
@@ -51,9 +53,20 @@ $(VERIFY_OBJ_DIR)/%.o: %.cpp $(SADKMOD_PCH_GCH)
 
 -include $(SOURCES:%.cpp=$(OBJ_DIR)/%.d) $(SOURCES:%.cpp=$(VERIFY_OBJ_DIR)/%.d)
 
+# The mod's version resource, rewritten only when it changes (gen/version_rc.py).
+$(OBJ_DIR)/%/_version.rc: FORCE
+	@python3 $(SADKMOD)/gen/version_rc.py $@ --product "$(SADK_PRODUCT)" --version "$(SADK_VERSION)" --file mod.dll \
+		--name $* --description "$*: a mod for Die Siedler - Aufbruch der Kulturen (sadkmod)"
+
+$(OBJ_DIR)/%/_version.o: $(OBJ_DIR)/%/_version.rc
+	$(WINDRES) -O coff -o $@ $<
+
+# made by pattern rules only, so make would delete them after each build as intermediate files and remake them
+.PRECIOUS: $(OBJ_DIR)/%/_version.rc $(OBJ_DIR)/%/_version.o
+
 .SECONDEXPANSION:
 # (no % inside the functions: in a pattern rule make puts the stem there before they run)
-build/%/mod.dll: $$(addprefix $(OBJ_DIR)/,$$(addsuffix .o,$$(basename $$(wildcard $$*/*.cpp)))) $(LIB)
+build/%/mod.dll: $$(addprefix $(OBJ_DIR)/,$$(addsuffix .o,$$(basename $$(wildcard $$*/*.cpp)))) $(OBJ_DIR)/$$*/_version.o $(LIB)
 	@mkdir -p $(dir $@)
 	$(CXX) -shared -s -static-libgcc -static-libstdc++ -o $@ $(filter %.o,$^) $(LIBS)
 	@i686-w64-mingw32-objdump -p $@ | grep -q sadkmod_init || { echo "$@ exports no sadkmod_init"; rm -f $@; exit 1; }

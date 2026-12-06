@@ -149,8 +149,17 @@ code (`shim/README.md`, "Crash report").
 
 ```
 SADKMOD ?= ../sadkmod
+SADK_PRODUCT ?= <your repository's name>
 include $(SADKMOD)/mods.mk
 ```
+
+**Version resource.** The shim and every `mod.dll` carry one (Properties > Details: publisher, product, version,
+description; `gen/version_rc.py`). `SADK_PRODUCT` is the product name, `SADK_VERSION` the version, by default the
+date of the last commit of the repository make runs in (`pch.mk`). A release build passes one value of each for all
+its binaries, which code signing requires (below).
+
+**Continuous build.** `.github/workflows/build.yml` builds the shim on GitHub's runners (Debian trixie, the same
+mingw-w64 GCC 14) for every push and pull request, and signs it for a release (below).
 
 **Precompiled header.** The generated game declarations are about 320,000 lines; parsing them took about 10 s per
 source file. `make` builds them once into `build/pch/sadkmod_pch.hpp.gch` (about 20 s, again only after the
@@ -169,6 +178,23 @@ at is defined differently, and the mods' verify build (`mods.mk`) defines that o
 - The shim on sadkmod (proxy, mod host and crash report: `shim/README.md`); the mods' patches and hook targets (map sharing's 9 patches among them)
   verified in the repositories that hold the mods. In the running game (maintainer's test, 2026-10-08): the shim,
   the mod host and those mods work.
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
+[SignPath Foundation](https://signpath.org). Status: applied for; until the application is granted, the binaries are
+unsigned.
+
+- **What is signed:** the mod loader `wsock32.dll` (`shim/`), as built from this repository by the GitHub Actions
+  workflow `.github/workflows/build.yml` on GitHub's runners (artifact `mod-loader-signed`). Nothing built anywhere
+  else is signed.
+- **Approval:** every signing request is approved by hand in SignPath.
+- **Committers and reviewers:** [J4n1X](https://github.com/J4n1X), [zocker-160](https://github.com/zocker-160).
+  A change from anyone else (a pull request) is reviewed by one of them.
+- **Approvers:** [J4n1X](https://github.com/J4n1X).
+- **Privacy:** this program will not transfer any information to other networked systems unless specifically
+  requested by the user or the person installing or operating it. Its crash report writes files into the game's
+  dump folder on the player's computer and sends nothing.
 
 ## Third-party
 

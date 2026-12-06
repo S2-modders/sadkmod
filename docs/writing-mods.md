@@ -166,12 +166,16 @@ instead, and client mods may replace scripts and settings. [TODO: not yet run in
 
 ## Building mods
 
-A folder of mods needs a Makefile of two lines; `mods.mk` holds the rules:
+A folder of mods needs a Makefile of three lines; `mods.mk` holds the rules:
 
 ```
 SADKMOD ?= ../sadkmod
+SADK_PRODUCT ?= <your repository's name>
 include $(SADKMOD)/mods.mk
 ```
+
+`SADK_PRODUCT` goes into each `mod.dll`'s version resource (Properties > Details) with the mod's folder name and a
+version, the date of your repository's last commit (`README.md`, "Version resource").
 
 ```
 make            # build/<name>/ for every mod folder: mod.dll plus its .ini files (builds sadkmod first)
